@@ -4,7 +4,7 @@ Research code for the manuscript *"Thermodynamics-Embedded Baseline Network (TEB
 Molecular Thermochemistry to Fuel-Sized Chains and Flame Temperatures"*.
 
 TEB-Net predicts the gas-phase **ΔfH°298**, **S°298** and **Cp(T)** of C/H/O species from a SMILES
-string and returns them as two-range **NASA-7** polynomials. The prediction is the sum of two parts:
+string using a two-range **NASA-7** representation. The prediction is the sum of two parts:
 
 * a **frozen additive prior** built from molecular bond, ring and radical-centre counts, plus fixed
   analytical statistical-mechanical entropy terms (explicitly defined descriptors, no learned parameters
@@ -13,6 +13,8 @@ string and returns them as two-range **NASA-7** polynomials. The prediction is t
 
 An analytic output layer converts the predicted anchors into NASA-7 coefficients, and a high-temperature
 completion keeps the exported heat capacity monotonic and below its classical limit up to 3000 K.
+The `predict_smiles.py` command-line tool writes selected property values to CSV; it does not currently
+export a formatted NASA-7 mechanism entry.
 
 ## What is in this repository
 
@@ -32,7 +34,7 @@ Python 3.12 with `torch`, `torch_geometric`, `rdkit`, `lightning`, `numpy`, `pan
 ```bash
 python -m venv .venv
 source .venv/bin/activate          # Linux/macOS
-# .venv\Scripts\activate           # Windows
+# .\.venv\Scripts\Activate.ps1     # Windows PowerShell
 pip install torch torch_geometric rdkit lightning numpy pandas scikit-learn xgboost chemprop
 ```
 
@@ -40,33 +42,62 @@ pip install torch torch_geometric rdkit lightning numpy pandas scikit-learn xgbo
 
 All commands below are run **from the repository root**. The `tebnet` package lives in
 `models/tebnet-v3/`; the training scripts add it to `sys.path` themselves, so no `PYTHONPATH`
-export is required.
+export is required. The generic `train.py` defaults to a joint objective; the commands below
+separately train the enthalpy and entropy/heat-capacity models used for inference.
 
-```bash
-# 1) train one model on DeepTherm random split 0
-python models/tebnet-v3/scripts/train.py --seed 0 --split_seed 0
-
-# 2) summarise the run (single-model and ensemble MAE)
-python models/tebnet-v3/scripts/deeptherm_eval.py --runs models/tebnet-v3/benchmark_results_deeptherm
-
-# 3) predict NASA-7 coefficients for new SMILES
-python models/tebnet-v3/scripts/predict_smiles.py \
-    --smiles_csv my_species.csv \
-    --h_runs   models/tebnet-v3/benchmark_results_deeptherm/*/random0/member0_seed0 \
-    --out nasa7_predictions.csv
+```mermaid
+flowchart LR
+    A[Install dependencies] --> B[Train ΔfH model]
+    A --> C[Train S and Cp model]
+    B --> D[Predict from canonical SMILES CSV]
+    C --> D
+    D --> E[Prediction CSV and optional homologous-series diagnostics]
 ```
 
-`train.py` writes `results.json` and predictions into `models/tebnet-v3/benchmark_results_deeptherm/`
-(override with `--out_dir`). Checkpoints are not distributed with the repository; every run writes
-its own.
+```bash
+# 1) train separate models on DeepTherm random split 0
+python models/tebnet-v3/scripts/train.py --seed 0 --split_seed 0 --loss_weights 1 0 0 --monitor h
+python models/tebnet-v3/scripts/train.py --seed 0 --split_seed 0 --loss_weights 0 1.5 1 --monitor scp
+
+# 2) evaluate the combined, decoupled model
+python models/tebnet-v3/scripts/deeptherm_eval.py --runs models/tebnet-v3/benchmark_results_deeptherm --combine thermo_physics_chebyshev_3d_grouped_d5_global_w1-0-0_mon-h thermo_physics_chebyshev_3d_grouped_d5_global_w0-1.5-1_mon-scp
+
+# 3) predict from an input CSV with a canonical `smiles` column
+python models/tebnet-v3/scripts/predict_smiles.py --smiles_csv my_species.csv --h_runs models/tebnet-v3/benchmark_results_deeptherm/thermo_physics_chebyshev_3d_grouped_d5_global_w1-0-0_mon-h/random0/member0_seed0 --scp_runs models/tebnet-v3/benchmark_results_deeptherm/thermo_physics_chebyshev_3d_grouped_d5_global_w0-1.5-1_mon-scp/random0/member0_seed0 --out predictions.csv
+```
+
+The example input can be as small as:
+
+```csv
+smiles
+C
+CC
+```
+
+For homologous-series diagnostics, provide `series`, `n_carbon`, `in_deeptherm_set`, and the
+in-domain reference columns `data_H_kcal`, `data_S_cal`, and `data_Cp300_cal`; these reference labels are
+used to fit the trends. Optional `deeptherm_*` and `ref_*` columns add published-model and experimental
+comparisons. The output CSV includes
+`teb_H_kcal` (kcal/mol), `teb_S_cal` (cal/mol/K), and `teb_Cp300_cal` and `teb_Cp1500_cal` (cal/mol/K);
+series diagnostics are added when the required metadata and reference columns are present.
+`predict_smiles.py` requires both
+`--h_runs` and `--scp_runs` for the separate-model setup above. If `--scp_runs` is omitted, the H-model
+runs are also used for S and Cp.
+
+Each training run writes its own checkpoint, `results.json`, and prediction arrays under
+`models/tebnet-v3/benchmark_results_deeptherm/` (override with `--out_dir`). Checkpoints are not
+distributed with the repository, so inference requires run directories produced by training (including
+their `results.json` and checkpoint). TEB-Net is command-line-only; the workflow diagram and reproducible
+commands are provided instead of GUI screenshots.
 
 ### Tuning and variants
 
 | flag | meaning |
 |---|---|
-| `--split_type {random,complexity,scaffold,functional_group}` | DeepTherm split protocol |
+| `--split_type {random,complexity,size,scaffold,functional_group}` | DeepTherm split protocol |
 | `--split_seed N` | seed of the split (split 0 is the manuscript default) |
-| `--member M --seed M` | deep-ensemble member sharing one test set |
+| `--member M` | ensemble member sharing one test set |
+| `--seed S` | model-initialisation seed |
 | `--csv PATH` | dataset; defaults to `models/tebnet-v3/deeptherm_data.csv` |
 | `--physics_cache PATH` | V15 descriptor cache; `auto` (default) resolves to `<csv stem>.physics_v15.csv` |
 | `--max_epochs`, `--batch_size`, `--gpu` | standard training controls |
@@ -75,10 +106,10 @@ its own.
 
 | manuscript item | command |
 |---|---|
-| Table 1 / initial benchmarks | `train.py --seed 0 --split_seed {0..4}` then `deeptherm_eval.py` |
-| Complexity split | `train.py --split_type complexity` |
-| Functional-group splits | `train.py --split_type functional_group --test_group "Ether group"` |
-| Homologous-series extrapolation | `predict_smiles.py` with a `series, n_carbon, smiles` CSV |
+| DeepTherm random-split benchmarks | Run both Quick Start training commands for each split seed/member, then evaluate the paired runs with `deeptherm_eval.py --combine H_TAG SCP_TAG` |
+| Complexity split | Run both Quick Start training commands with `--split_type complexity` |
+| Functional-group splits | Run both Quick Start training commands with `--split_type functional_group --test_group "Ether group"` |
+| Homologous-series extrapolation | `predict_smiles.py` with `series`, `n_carbon`, `in_deeptherm_set`, `data_*`, and `smiles` columns |
 | High-temperature validation | requires the trained ensemble above; see the SI for the protocol |
 | Ureel and WUDILY-CHO cross-validation | `train_cv.py`, `train_wudily_cv.py` |
 
@@ -98,8 +129,9 @@ results tree; contact the authors if you need them for a direct comparison.
    protocol exactly (81/9/10 random, complexity, scaffold and functional-group splits). The same CSV
    row order and seed give the same test molecules as the DeepTherm code.
 3. **Match the training protocol.** Defaults in `scripts/train.py`: Huber loss, AdamW
-   (lr 8e-4, weight decay 5e-5), 100 epochs, batch size 32, separate enthalpy and S/Cp models, no
-   early stopping.
+   (lr 8e-4, weight decay 5e-5), 100 epochs and batch size 32. The generic default is a joint
+   objective; to reproduce the manuscript's decoupled setup, use `--loss_weights 1 0 0 --monitor h`
+   and `--loss_weights 0 1.5 1 --monitor scp`.
 4. **Report the version.** Current model is `TEBNetV20` with `FEATURES_VERSION = "v15.3"`
    (`models/tebnet-v3/tebnet/data/featurizer.py`). State it in your paper so numbers are comparable.
 5. **Reuse the unit conventions.** All internal predictions are SI (J/mol, J mol⁻¹ K⁻¹); DeepTherm

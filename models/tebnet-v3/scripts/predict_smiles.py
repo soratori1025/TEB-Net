@@ -41,6 +41,7 @@ def predict(run_dirs, smiles, batch_size=64, cache_path=None):
     """Weighted ensemble over run_dirs (weights 1/validation MAE, as deeptherm_eval.py). Returns dict of arrays
     indexed like `smiles` (NaN where RDKit or the featurizer rejected a SMILES) and the per-run weights."""
     setup_paths()
+    from tebnet.data.featurizer import FEATURES_VERSION
     import torch
     from torch.utils.data import DataLoader
     from train import make_atom_featurizer, morgan_bits
@@ -51,6 +52,11 @@ def predict(run_dirs, smiles, batch_size=64, cache_path=None):
     for rd in run_dirs:
         rd = Path(rd)
         res = json.loads((rd / "results.json").read_text())
+        if res.get("features_version") != FEATURES_VERSION:
+            raise SystemExit(
+                f"{rd} was trained with physics features {res.get('features_version')!r}; "
+                f"current features are {FEATURES_VERSION!r}. Retrain before inference."
+            )
         a = res["args"]
         t_grid = np.asarray(res["t_grid"], dtype=np.float64)
         use_3d = not a.get("no_3d", False)

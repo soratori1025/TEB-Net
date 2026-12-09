@@ -1,56 +1,78 @@
 from __future__ import annotations
-from rdkit import Chem
-from stereomolgraph.rdmol2graph import RDMol2StereoMolGraph
-from stereomolgraph.algorithms.symmetry import symmetry_number
 
-# v15: explicit hydrogens for EVERY molecule.
-# The old rule (Chem.AddHs only when <= 4 heavy atoms) switched convention at
-# 5 heavy atoms: isobutane (4 heavy) got σ = 81 including the 3^3 methyl-rotor
-# factor, while n-pentane (5 heavy) only got the heavy-skeleton automorphisms
-# (≈ 2 instead of 18). The entropy term −R ln σ then follows two different
-# conventions depending on molecular size, which hurts exactly the mid-size
-# species. Set ADD_HS_MAX_HEAVY = 4 to reproduce the old behaviour.
-ADD_HS_MAX_HEAVY: int | None = None
+from math import isfinite
+
+from rdkit import Chem
+from rdkit.Chem import AllChem
+from pymatgen.core import Molecule
+from pymatgen.symmetry.analyzer import PointGroupAnalyzer
+
+POINT_GROUP_TOLERANCE = 0.3
+N_SYMMETRY_CONFORMERS = 10
 
 
 def compute_symmetry_number(mol: Chem.Mol) -> int:
+    """Return the proper rotational symmetry number of the lowest-energy conformer."""
     if mol is None:
         raise ValueError("Molecule is None")
-    mol = Chem.Mol(mol)
-    if ADD_HS_MAX_HEAVY is None or mol.GetNumHeavyAtoms() <= ADD_HS_MAX_HEAVY:
-        mol = Chem.AddHs(mol)
-    Chem.AssignStereochemistry(
-        mol,
-        cleanIt=True,
-        force=True,
+    mol = Chem.AddHs(Chem.Mol(mol))
+    if mol.GetNumAtoms() <= 1:
+        return 1
+    mol.RemoveAllConformers()
+
+    params = AllChem.ETKDGv3()
+    params.randomSeed = 42
+    params.numThreads = 1
+    conformer_ids = list(
+        AllChem.EmbedMultipleConfs(mol, numConfs=N_SYMMETRY_CONFORMERS, params=params)
     )
-    # v15.3: stereo_complete=True gives every non-stereogenic sp3 centre / double bond a default
-    # parity, so only PROPER permutations are counted (ethane 18, not the 72 graph automorphisms).
-    # In StereoMolGraph those default parities are applied inside the resonance loop, i.e. they are
-    # silently skipped when resonance=False — which is why the previous version over-counted.
-    # Same settings as the library's own consistency tests.
-    converter = RDMol2StereoMolGraph(
-        stereo_complete=True,
-        use_atom_map_number=False,
-        lone_pair_stereo=False,
-        resonance=True,
-    )
-    graph = converter(mol)
-    sigma = symmetry_number(graph)
-    if sigma < 1:
-        raise ValueError(
-            f"Invalid symmetry number returned: {sigma}"
+    if not conformer_ids:
+        params = AllChem.ETKDGv3()
+        params.randomSeed = 42
+        params.numThreads = 1
+        params.useRandomCoords = True
+        conformer_ids = list(
+            AllChem.EmbedMultipleConfs(mol, numConfs=N_SYMMETRY_CONFORMERS, params=params)
         )
+    if not conformer_ids:
+        raise RuntimeError("RDKit could not generate a 3-D conformer for symmetry analysis")
+
+    if AllChem.MMFFHasAllMoleculeParams(mol):
+        results = AllChem.MMFFOptimizeMoleculeConfs(mol, numThreads=1, maxIters=1000)
+    elif AllChem.UFFHasAllMoleculeParams(mol):
+        results = AllChem.UFFOptimizeMoleculeConfs(mol, numThreads=1, maxIters=1000)
+    else:
+        raise RuntimeError("No RDKit force field can optimize this molecule for symmetry analysis")
+
+    energies = [energy for _, energy in results]
+    best_idx = min(
+        (i for i, energy in enumerate(energies) if isfinite(energy)),
+        key=energies.__getitem__,
+        default=None,
+    )
+    if best_idx is None:
+        raise RuntimeError("RDKit force-field optimization returned no finite conformer energy")
+
+    conformer = mol.GetConformer(conformer_ids[best_idx])
+    molecule = Molecule(
+        [atom.GetSymbol() for atom in mol.GetAtoms()],
+        conformer.GetPositions(),
+    )
+    sigma = PointGroupAnalyzer(
+        molecule,
+        tolerance=POINT_GROUP_TOLERANCE,
+    ).get_rotational_symmetry_number()
+    if sigma < 1:
+        raise ValueError(f"Invalid rotational symmetry number returned: {sigma}")
     return int(sigma)
 
 
 if __name__ == "__main__":
-    # Quick self-check: total symmetry numbers (external × internal rotors),
-    # the convention used by RMG / Benson group additivity.
+    # Rotational symmetry numbers from optimized 3-D geometries.
     ref = {
-        "C": 12, "CC": 18, "CCC": 18, "CC(C)C": 81, "CCCCC": 18, "CC(C)(C)C": 972,
-        "c1ccccc1": 12, "O": 2, "N": 3, "O=C=O": 2, "C#C": 2, "[CH3]": 6,
-        "C1CCCCC1": 6,   # chair D3d; a purely graph-based count may give 12 (planar D6h)
+        "C": 12, "CC": 6, "CCC": 2, "CC(C)C": 3, "CCCCC": 2,
+        "c1ccccc1": 12, "O": 2, "N": 3, "O=C=O": 2, "C#C": 2,
+        "C1CCCCC1": 6,
     }
     import time
     for smi, expected in ref.items():

@@ -27,7 +27,7 @@ AUX_DIM_ROUTED = 16
 ROUTE_H_IDX = [3, 5, 6, 8, 10]
 ROUTE_S_IDX = [0, 1, 2, 4, 5, 7, 9, 12, 13, 14, 15]
 ROUTE_CP_IDX = [1, 2, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15]
-FEATURES_VERSION = "v15.3"
+FEATURES_VERSION = "v15.4"
 COMP_NAMES = ["n_H", "n_C", "n_N", "n_O", "n_F", "n_P", "n_S", "n_Cl", "n_Br", "n_I", "n_other"]
 assert len(COMP_NAMES) == COMP_DIM
 PHYS_V15_NAMES = [
@@ -587,6 +587,7 @@ def compute_v15_features(mol: Chem.Mol, use_3d: bool = True) -> dict[str, float]
     f["is_monatomic"] = float(n_atoms_h == 1)
     try:
         sigma = float(compute_symmetry_number(mol))
+        f["sigma_valid"] = 1.0
     except Exception:
         sigma = 1.0
     f["log_sigma"] = float(np.log(max(sigma, 1.0)))

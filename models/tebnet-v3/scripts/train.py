@@ -530,7 +530,7 @@ def main():
         callbacks.insert(2, pl.callbacks.EarlyStopping(monitor=monitor, patience=args.patience, mode="min",
                                                        verbose=True))
     trainer = pl.Trainer(
-        max_epochs=args.max_epochs, accelerator="gpu", devices=1, precision="32-true",
+        max_epochs=args.max_epochs, accelerator="auto", devices=1, precision="32-true",
         callbacks=callbacks, log_every_n_steps=10, default_root_dir=save_dir,
         gradient_clip_val=1.0, enable_progress_bar=False,
     )

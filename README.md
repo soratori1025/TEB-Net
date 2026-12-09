@@ -35,8 +35,12 @@ Python 3.12 with `torch`, `torch_geometric`, `rdkit`, `lightning`, `numpy`, `pan
 python -m venv .venv
 source .venv/bin/activate          # Linux/macOS
 # .\.venv\Scripts\Activate.ps1     # Windows PowerShell
-pip install torch torch_geometric rdkit lightning numpy pandas scikit-learn xgboost chemprop
+pip install torch torch_geometric rdkit lightning numpy pandas scikit-learn xgboost chemprop pymatgen-core
 ```
+
+`pymatgen-core` provides the 3-D molecular point-group analysis used for rotational symmetry features.
+
+Training automatically selects an available accelerator; CPU-only training is supported but slower.
 
 ## Quick start
 
@@ -87,7 +91,8 @@ runs are also used for S and Cp.
 Each training run writes its own checkpoint, `results.json`, and prediction arrays under
 `models/tebnet-v3/benchmark_results_deeptherm/` (override with `--out_dir`). Checkpoints are not
 distributed with the repository, so inference requires run directories produced by training (including
-their `results.json` and checkpoint). TEB-Net is command-line-only; the workflow diagram and reproducible
+their `results.json` and checkpoint). Retrain runs when the physics feature version changes; inference
+rejects checkpoints trained with a different feature version. TEB-Net is command-line-only; the workflow diagram and reproducible
 commands are provided instead of GUI screenshots.
 
 ### Tuning and variants

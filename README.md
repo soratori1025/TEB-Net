@@ -1,4 +1,4 @@
-# TEB-Net — Thermodynamics-Embedded Baseline Network
+# TEB-Net - Thermodynamics-Embedded Baseline Network
 
 Research code for the manuscript *"Thermodynamics-Embedded Baseline Network (TEB-Net) Extrapolates
 Molecular Thermochemistry to Fuel-Sized Chains and Flame Temperatures"*.
@@ -178,6 +178,3 @@ than "physics embedding" when describing the method.
 * `archive/tebnet-v2/` holds the earlier model generation for provenance only. It is not maintained,
   is not compatible with the current featuriser, and should not be used for new experiments.
 
-## Citation
-
-If you use TEB-Net in your work, please cite the manuscript (reference forthcoming).

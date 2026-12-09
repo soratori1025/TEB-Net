@@ -31,7 +31,7 @@ FEATURES_VERSION = "v15.4"
 COMP_NAMES = ["n_H", "n_C", "n_N", "n_O", "n_F", "n_P", "n_S", "n_Cl", "n_Br", "n_I", "n_other"]
 assert len(COMP_NAMES) == COMP_DIM
 PHYS_V15_NAMES = [
-    "log_sigma", "is_linear", "is_monatomic", "n_atoms_H", "n_heavy",
+    "log_sigma", "sigma_valid", "is_linear", "is_monatomic", "n_atoms_H", "n_heavy",
     "n_rad_e", "ln_mult", "is_chiral", "net_charge",
     "n_rotors", "n_methyl",
     "n_rings", "n_arom_rings", "ring3", "ring4", "ring5", "ring6", "ring7p",
@@ -52,7 +52,7 @@ _ROUTE_V15 = {
           "ring7p", "n_fused_bonds", "n_bridgehead", "n_spiro", "frac_sp3", "frac_sp2", "frac_sp",
           "n_double", "n_triple", "n_arom_bond", "ring3_unsat", "ring4_unsat", "ring_allene",
           "rad_alkyl_p", "rad_alkyl_s", "rad_alkyl_t", "rad_alpha_O", "rad_allylic", "rad_alpha_CO", "rad_vinyl", "rad_aryl", "rad_acyl", "rad_alkoxy", "rad_peroxy", "rad_ethynyl", "rad_vinoxy", "rad_captodative"],
-    "s": ["log_sigma", "is_linear", "is_monatomic", "n_atoms_H", "n_heavy", "n_rad_e", "ln_mult",
+    "s": ["log_sigma", "sigma_valid", "is_linear", "is_monatomic", "n_atoms_H", "n_heavy", "n_rad_e", "ln_mult",
           "is_chiral", "n_rotors", "n_methyl", "n_rings", "n_arom_rings", "ring3", "ring4", "ring5",
           "ring6", "ring7p", "n_fused_bonds", "n_bridgehead", "n_spiro", "frac_sp3",
           "log_I_rot", "log_r_gyr", "moi_valid"],
@@ -67,7 +67,7 @@ _BASE_V15_PHYS = {
           "ring3", "ring4", "ring5", "ring6", "ring7p", "ring3_unsat", "ring4_unsat", "ring_allene",
           "n_arom_rings", "n_bridgehead", "n_spiro", "n_rad_e",
           "rad_alkyl_p", "rad_alkyl_s", "rad_alkyl_t", "rad_alpha_O", "rad_allylic", "rad_alpha_CO", "rad_vinyl", "rad_aryl", "rad_acyl", "rad_alkoxy", "rad_peroxy", "rad_ethynyl", "rad_vinoxy", "rad_captodative"],
-    "s": ["log_sigma", "ln_mult", "is_chiral", "is_linear", "is_monatomic", "n_rotors", "n_methyl",
+    "s": ["log_sigma", "sigma_valid", "ln_mult", "is_chiral", "is_linear", "is_monatomic", "n_rotors", "n_methyl",
           "ring3", "ring4", "ring5", "ring6", "ring7p", "n_arom_rings", "n_double", "n_triple",
           "n_arom_bond", "log_I_rot", "moi_valid"],
     "cp": ["is_linear", "is_monatomic", "n_rotors", "n_methyl", "n_rings", "n_arom_rings", "n_rad_e",
@@ -710,7 +710,7 @@ _RAD_TYPES = ["rad_alkyl_p", "rad_alkyl_s", "rad_alkyl_t", "rad_alpha_O", "rad_a
               "rad_vinyl", "rad_aryl", "rad_acyl", "rad_alkoxy", "rad_peroxy", "rad_ethynyl", "rad_vinoxy",
               "rad_captodative"]
 _BOND_PAIRS = ["n_CC1", "n_CC2", "n_CC3", "n_CCa", "n_CO1", "n_CO2", "n_COa", "n_OO1", "n_CH", "n_OH"]
-_S_V2_FREE = ["is_chiral", "is_linear", "is_monatomic", "n_rotors", "n_methyl",
+_S_V2_FREE = ["sigma_valid", "is_chiral", "is_linear", "is_monatomic", "n_rotors", "n_methyl",
               "ring3", "ring4", "ring5", "ring6", "ring7p", "n_arom_rings",
               "n_double", "n_triple", "n_arom_bond", *_BOND_PAIRS, "n_rad_e", *_RAD_TYPES, "moi2_invalid"]
 _S_V2_FIXED = {

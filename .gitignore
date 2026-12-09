@@ -38,6 +38,8 @@ coverage.xml
 # --- Data caches ------------------------------------------------------------
 .descriptor_cache/
 .chemistry_cache/
+models-baseline/
+models/tebnet-v3/archive/
 
 # --- Nested upstream git repositories ---------------------------------------
 # These are independent clones; see models-baseline/sota_patches/ for our diff.

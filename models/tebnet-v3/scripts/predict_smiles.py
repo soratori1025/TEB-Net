@@ -1,22 +1,3 @@
-"""Size extrapolation on homologous series: TEB-Net against DeepTherm's published predictions (no training).
-
-Runs trained TEB-Net checkpoints (decoupled ΔH and S/Cp models, ensembles allowed) on any list of SMILES and,
-for homologous series, compares the increment per CH2 with the training-range increment and with reference
-values when given. Input: homologous_series.csv (columns series, n_carbon, smiles, in_deeptherm_set,
-data_* = values in the DeepTherm set, deeptherm_* = DeepTherm Supplementary Data 4, ref_* = experiment).
-
-Reference line ("dataset increment"): for each series, a straight line in n fitted to the members that are in
-the DeepTherm set with n >= 3, extrapolated to larger n. Long-chain homologues are known to be linear in n to
-within a few tenths of a kcal/mol per CH2, so the line is a physical reference, not a measured value; the
-ref_* columns (e.g. NIST) are the measured check.
-
-Usage
-  B=benchmark_results_v153
-  python scripts/predict_smiles.py --smiles_csv homologous_series.csv \
-      --h_runs   $B/thermo_physics_chebyshev_3d_grouped_d5_global_w1-0-0_mon-h/random0/member*_seed* \
-      --scp_runs $B/thermo_physics_chebyshev_3d_grouped_d5_global_w0-1.5-1_mon-scp/random0/member*_seed* \
-      --out homologous_predictions.csv
-"""
 from __future__ import annotations
 import argparse
 import json
@@ -25,6 +6,14 @@ import tempfile
 from pathlib import Path
 import numpy as np
 import pandas as pd
+import torch
+from torch.utils.data import DataLoader
+from train import make_atom_featurizer, morgan_bits
+from tebnet.data.featurizer import FEATURES_VERSION
+from tebnet.data.dataset import ThermochemDataset
+from tebnet.data.collate import ThermoCollater
+from tebnet.models.tebnet import TEBNetV20
+
 J_TO_KCAL = 1.0 / 4184.0
 J_TO_CAL = 1.0 / 4.184
 DT_COLS = ["Hf_298.15K_kcal/mol", "S_298.15K_cal/(molK)", "cp_300K_cal/(molK)", "cp_400K_cal/(molK)",
@@ -38,16 +27,7 @@ def setup_paths():
             return
     raise SystemExit("train.py not found next to this script or in ../scripts")
 def predict(run_dirs, smiles, batch_size=64, cache_path=None):
-    """Weighted ensemble over run_dirs (weights 1/validation MAE, as deeptherm_eval.py). Returns dict of arrays
-    indexed like `smiles` (NaN where RDKit or the featurizer rejected a SMILES) and the per-run weights."""
     setup_paths()
-    from tebnet.data.featurizer import FEATURES_VERSION
-    import torch
-    from torch.utils.data import DataLoader
-    from train import make_atom_featurizer, morgan_bits
-    from tebnet.data.dataset import ThermochemDataset
-    from tebnet.data.collate import ThermoCollater
-    from tebnet.models.tebnet import TEBNetV20
     cache, preds, vals = {}, [], []
     for rd in run_dirs:
         rd = Path(rd)
@@ -117,7 +97,6 @@ def weighted(preds, vals, key, wkey):
     w = w / w.sum()
     return np.tensordot(w, np.stack([p[key] for p in preds]), axes=(0, 0))
 def series_report(df, prop="H", unit="kcal/mol"):
-    """Per series: increment per CH2 and errors beyond the DeepTherm set, for prop in H, S, Cp300."""
     suf = "kcal" if prop == "H" else "cal"
     data, teb, dt, ref = f"data_{prop}_{suf}", f"teb_{prop}_{suf}", f"deeptherm_{prop}_{suf}", f"ref_{prop}_{suf}"
     print(f"\n### Homologous series: {prop} ({unit})\n")

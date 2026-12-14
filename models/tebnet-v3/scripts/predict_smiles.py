@@ -26,7 +26,7 @@ def setup_paths():
             sys.path.insert(0, str(p))
             return
     raise SystemExit("train.py not found next to this script or in ../scripts")
-def predict(run_dirs, smiles, batch_size=64, cache_path=None):
+def predict(run_dirs, smiles, batch_size=64, cache_path=None, physics_cache=None):
     setup_paths()
     cache, preds, vals = {}, [], []
     for rd in run_dirs:
@@ -49,7 +49,9 @@ def predict(run_dirs, smiles, batch_size=64, cache_path=None):
                 for c in DT_COLS:
                     df[c] = 1.0
                 df.to_csv(csv, index=False)
-                full = ThermochemDataset.from_csv(csv, T_grid=t_grid, smiles_col="SMILES", physics_cache=None,
+                # reuse a pre-computed physics cache (same FEATURES_VERSION) when given
+                full = ThermochemDataset.from_csv(csv, T_grid=t_grid, smiles_col="SMILES",
+                                                  physics_cache=physics_cache,
                                                   h_unit="kcal", s_unit="cal", cp_unit="cal",
                                                   strict=False, compute_aux=False, compute_comp=False)
                 ds = ThermochemDataset(full.records, T_grid=t_grid, aux_feature_set="v15", compute_aux=True,
@@ -140,6 +142,8 @@ def main():
     ap.add_argument("--smiles_csv", required=True)
     ap.add_argument("--h_runs", nargs="+", required=True)
     ap.add_argument("--scp_runs", nargs="+", default=None)
+    ap.add_argument("--physics_cache", default=None,
+                    help="pre-computed physics_v15.csv matching the input smiles (skips the 3-D conformer pass)")
     ap.add_argument("--out", default="homologous_predictions.csv")
     args = ap.parse_args()
     df = pd.read_csv(args.smiles_csv)
@@ -148,10 +152,12 @@ def main():
     if not cache_path.exists():
         cache_path = None
     print("ΔH models:")
-    ph, vh, t_grid = predict(args.h_runs, smiles, cache_path=cache_path)
+    ph, vh, t_grid = predict(args.h_runs, smiles, cache_path=cache_path,
+                             physics_cache=args.physics_cache)
     if args.scp_runs:
         print("S/Cp models:")
-        ps, vs, _ = predict(args.scp_runs, smiles, cache_path=cache_path)
+        ps, vs, _ = predict(args.scp_runs, smiles, cache_path=cache_path,
+                            physics_cache=args.physics_cache)
     else:
         ps, vs = ph, vh
     df["teb_H_kcal"] = weighted(ph, vh, "h", "h")

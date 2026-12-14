@@ -27,7 +27,7 @@ AUX_DIM_ROUTED = 16
 ROUTE_H_IDX = [3, 5, 6, 8, 10]
 ROUTE_S_IDX = [0, 1, 2, 4, 5, 7, 9, 12, 13, 14, 15]
 ROUTE_CP_IDX = [1, 2, 4, 5, 6, 9, 10, 11, 12, 13, 14, 15]
-FEATURES_VERSION = "v15.4"
+FEATURES_VERSION = "v15.5"
 COMP_NAMES = ["n_H", "n_C", "n_N", "n_O", "n_F", "n_P", "n_S", "n_Cl", "n_Br", "n_I", "n_other"]
 assert len(COMP_NAMES) == COMP_DIM
 PHYS_V15_NAMES = [
@@ -469,27 +469,14 @@ def is_linear_fast(mol: Chem.Mol) -> float:
     except Exception:
         return 0.0
 def _moi_features(mol: Chem.Mol, n_atoms_h: int, is_linear: float) -> tuple[float, float, float]:
-    """(log_I_rot, log_r_gyr, valid).
-
-    log_I_rot is the quantity that enters S_rot with coefficient R:
-        non-linear : 0.5 * ln(I_A I_B I_C)      linear : ln(I)      monatomic : 0
-    Moments in amu·Å² from one ETKDG conformer. valid=0 flags a failed embedding
-    (values are then 0 and must not be read as a real geometry).
-    """
     if n_atoms_h <= 1:
         return 0.0, 0.0, 1.0
     try:
-        from rdkit.Chem import AllChem
-        mh = Chem.AddHs(mol)
-        params = AllChem.ETKDGv3()
-        params.randomSeed = 42
-        cid = AllChem.EmbedMolecule(mh, params)
-        if cid < 0:
-            params.useRandomCoords = True
-            cid = AllChem.EmbedMolecule(mh, params)
-        if cid < 0:
+        from symmetry import embed_mol_robust
+        mh = embed_mol_robust(mol)
+        if mh is None:
             return 0.0, 0.0, 0.0
-        pts = np.asarray(mh.GetConformer(cid).GetPositions(), dtype=np.float64)
+        pts = np.asarray(mh.GetConformer(mh.GetNumConformers() - 1).GetPositions(), dtype=np.float64)
         m = np.array([a.GetMass() for a in mh.GetAtoms()], dtype=np.float64)
         com = (pts * m[:, None]).sum(0) / m.sum()
         x = pts - com

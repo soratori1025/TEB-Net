@@ -19,6 +19,17 @@ from tebnet.data.featurizer import (
 from tebnet.data.parsers.utils import get_default_temperature_grid
 import pandas as pd
 import re as _re
+_LABEL_FIX_FILE = Path(__file__).resolve().parents[5] / "ThermoNet" / "data" / "label_fixes.csv"
+
+def _load_label_fixes() -> dict[str, float]:
+    try:
+        fx = pd.read_csv(_LABEL_FIX_FILE)
+    except (OSError, pd.errors.ParserError):
+        return {}
+    d = fx[fx["property"] == "dH_f_298_kcal_mol"]
+    return {str(s): float(v) for s, v in zip(d["smiles"], d["corrected_value"])}
+
+_LABEL_FIXES: dict[str, float] = _load_label_fixes()
 _H_FACTOR = {"kcal": 4184.0, "kj": 1000.0, "j": 1.0}
 _SCP_FACTOR = {"cal": 4.184, "j": 1.0, "kcal": 4184.0, "kj": 1000.0}
 _SKIP = ("unc", "err", "std", "sigma", "source", "ref", "method", "note", "flag", "weight")
@@ -198,11 +209,6 @@ class ThermochemDataset(Dataset):
         strict: bool = False,
         **kwargs,
     ) -> "ThermochemDataset":
-        """Load a thermo CSV. Column names and units are auto-detected (see _resolve_columns);
-        override with h_col / s_col / cp_cols (aligned with T_grid) and
-        h_unit in {kcal,kj,j}, s_unit / cp_unit in {cal,j}.
-        strict=True raises (listing the CSV columns) if ΔH_f, S or Cp is entirely missing.
-        """
         csv_path = Path(csv_path)
         df = pd.read_csv(csv_path)
         if T_grid is None:
@@ -256,6 +262,14 @@ class ThermochemDataset(Dataset):
                                 + c[:, 4] * T**4) * 8.314462618
                 units["Cp"] = "NASA-7 coefficients"
                 cols["cp"] = ["<NASA-7>"] * len(T_grid)
+        if _LABEL_FIXES and cols["h"] is not None:
+            fixed = 0
+            for i, s in enumerate(df[smiles_col].astype(str)):
+                if s in _LABEL_FIXES and np.isfinite(H[i]):
+                    H[i] = _LABEL_FIXES[s] * _H_FACTOR["kcal"]
+                    fixed += 1
+            if fixed:
+                logger.info(f"{csv_path.name}: applied {_LABEL_FIX_FILE.name} to {fixed} label(s)")
         def _med(a):
             a = a[np.isfinite(a)]
             return float(np.median(a)) if a.size else float("nan")
